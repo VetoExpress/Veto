@@ -36,3 +36,11 @@ the Cloudflare dashboard when needed.
 
 Authenticate the deploy CLI with `pnpm exec cf auth login`, or provide a
 `CLOUDFLARE_API_TOKEN` in CI before running `deploy:vinext`.
+
+Environment files are split by mode:
+
+- `.env.development` uses the local API proxy at `http://127.0.0.1:8787`.
+- `.env.production` uses `https://api.miaoyww.top`.
+
+Do not create `.env.local` with a loopback API URL. It overrides both mode-specific
+files and would embed `127.0.0.1` into the production bundle.
