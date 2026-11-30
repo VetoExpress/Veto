@@ -30,6 +30,10 @@ pnpm build:vinext
 pnpm deploy:vinext
 ```
 
+For a Git-connected Workers build, set the project root to `apps/platform`,
+the build command to `pnpm build:vinext`, and the deploy command to
+`pnpm deploy:vinext`.
+
 `NEXT_PUBLIC_API_URL` is inlined at build time and must point at the Cloud API.
 Workers are deployed to `veto-platform`; attach the production custom domain in
 the Cloudflare dashboard when needed.
