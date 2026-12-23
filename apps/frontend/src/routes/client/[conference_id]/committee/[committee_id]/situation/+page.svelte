@@ -50,15 +50,9 @@
   const token = $derived(cloudSession.session?.result.token ?? '')
   const identity = $derived(cloudSession.session?.result.identity)
   const canView = $derived(cloudSession.hasCapability('view_situation'))
-  const canPublish = $derived(
-    cloudSession.session?.result.committeeType === 'ipc' &&
-      cloudSession.hasCapability('publish_situation')
-  )
+  const canPublish = $derived(cloudSession.hasCapability('publish_situation'))
   const canWithdraw = $derived(cloudSession.hasCapability('withdraw_situation'))
-  const canControl = $derived(
-    cloudSession.session?.result.committeeType === 'ipc' &&
-      cloudSession.hasCapability('control_timeline')
-  )
+  const canControl = $derived(cloudSession.hasCapability('control_timeline'))
   const canSeeTimeline = $derived(canView || canPublish || canControl)
   const draftKey = $derived(
     identity

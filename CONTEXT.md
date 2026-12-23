@@ -273,7 +273,7 @@ _Avoid_: Article, Post, Bulletin
 ## SituationUpdate（局势更新）
 
 **SituationUpdate（局势更新）**:
-由拥有 `publish_situation` Capability 的 IPC Seat 发布、由 ContentTime 与 Markdown 正文组成的局势变化公告，同时归属 Conference 与 Committee；
+由拥有 `publish_situation` Capability 的 Seat 发布、由 ContentTime 与 Markdown 正文组成的局势变化公告，同时归属 Conference 与 Committee；
 Conference 配置 Timeline 时，ContentTime 取发布瞬间的模拟时间；未配置 Timeline 时，由发布者手动填写。Timeline 暂停时仍可在冻结的 ContentTime 发布多条局势。ContentTime 发布后保持不变，不受后续 Timeline 控制影响。UserClient 创建后立即发布，不进入审核队列，并固定发送至整个 Conference。已发布局势不可原地修改；拥有 `withdraw_situation` 的 Seat 可附原因撤回，修正以新局势更新发布。当前阶段不做分内阁差异化情报，预留 `relatedBattleId` 和 `relatedLocation` 供未来地图集成。
 _Avoid_: Event, Update, Intel
 
@@ -334,11 +334,11 @@ Organizer 必须在激活大会时明确选择不使用 Timeline 或提供完整
 _Avoid_: Clock, Timer, Speed
 
 **TimelineController（时间线控制者）**:
-所属 Committee 类型为 IPC 且拥有 `control_timeline` Capability 的 Seat。它可以暂停、恢复、设置任意正整数倍率或向过去及未来跳转大会 Timeline 的当前模拟时间；每次控制操作都写入 AuditLog，不要求该 Seat 是 Chair。
+拥有 `control_timeline` Capability 的 Seat。它可以暂停、恢复、设置任意正整数倍率或向过去及未来跳转大会 Timeline 的当前模拟时间；每次控制操作都写入 AuditLog，不要求该 Seat 是 Chair。
 _Avoid_: Chair, Timeline Owner
 
 **TimelineProjection（时间线最小投影）**:
-Cloud Service 向拥有 `view_situation`、`publish_situation` 或 `control_timeline` 的已认证 Seat 提供的时间上下文，只包含 Timeline ID、名称、当前模拟时间、暂停状态、倍率和并发版本；不包含 Battle、地图或议程。前两类 Capability 只允许读取，只有 IPC Committee 中拥有 `control_timeline` 的 Seat 可以提交控制操作。
+Cloud Service 向拥有 `view_situation`、`publish_situation` 或 `control_timeline` 的已认证 Seat 提供的时间上下文，只包含 Timeline ID、名称、当前模拟时间、暂停状态、倍率和并发版本；不包含 Battle、地图或议程。前两类 Capability 只允许读取，拥有 `control_timeline` 的 Seat 可以提交控制操作。
 _Avoid_: Battle Projection, Agenda Snapshot
 
 ## Battle（兵棋推演 / 军事推演）
