@@ -10,6 +10,11 @@ on:
         description: Existing release tag to rebuild
         required: true
         type: string
+      windows_only:
+        description: Publish only the Windows build
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -18,16 +23,29 @@ env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+
+    steps:
+      - name: Select build platforms
+        id: matrix
+        shell: bash
+        env:
+          WINDOWS_ONLY: ${{ inputs.windows_only }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${WINDOWS_ONLY}" == "true" ]]; then
+            echo 'value={"include":[{"os":"windows-latest","platform":"win"}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'value={"include":[{"os":"windows-latest","platform":"win"},{"os":"macos-latest","platform":"mac"}]}' >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: prepare
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: win
-
-          - os: macos-latest
-            platform: mac
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
 
     runs-on: ${{ matrix.os }}
 
@@ -188,8 +206,8 @@ jobs:
   # ==================================================
   # GitHub Release
   #
-  # 等待 Windows 和 macOS 都完成后，
-  # 再统一创建 GitHub Release。
+  # 等待所选平台构建完成后统一创建 GitHub Release。
+  # 仅 Windows 发布时沿用现有 macOS 更新信息。
   # ==================================================
   release:
     needs: build
@@ -261,28 +279,54 @@ jobs:
           TAG: ${{ env.RELEASE_TAG }}
           DOWNLOAD_BASE: https://download.miaoyww.top/veto
         run: |
-          VERSION="${TAG#v}"
+          node <<'EOF'
+          const fs = require('fs');
+          const path = require('path');
 
-          WIN_FILE=$(find artifacts -type f -name "*.exe" | head -1)
-          MAC_FILE=$(find artifacts -type f -name "*.dmg" | head -1)
+          const tag = process.env.TAG;
+          const baseUrl = `${process.env.DOWNLOAD_BASE}/releases`;
+          const version = tag.slice(1);
 
-          WIN_NAME=$(basename "$WIN_FILE")
-          MAC_NAME=$(basename "$MAC_FILE")
-
-          cat > latest.json <<EOF
-          {
-            "version": "${VERSION}",
-            "tag": "${TAG}",
-            "windows": {
-              "url": "${DOWNLOAD_BASE}/releases/${TAG}/${WIN_NAME}"
-            },
-            "macArm64": {
-              "url": "${DOWNLOAD_BASE}/releases/${TAG}/${MAC_NAME}"
+          function findFiles(directory, predicate) {
+            const files = [];
+            for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+              const fullPath = path.join(directory, entry.name);
+              if (entry.isDirectory()) files.push(...findFiles(fullPath, predicate));
+              else if (predicate(fullPath)) files.push(fullPath);
             }
+            return files;
           }
-          EOF
 
-          cat latest.json
+          async function main() {
+            const winFile = findFiles('artifacts', (file) => file.endsWith('.exe'))[0];
+            if (!winFile) throw new Error('Missing Windows installer artifact');
+
+            const macFile = findFiles('artifacts', (file) => file.endsWith('.dmg'))[0];
+            let macUrl = macFile ? `${baseUrl}/${tag}/${encodeURIComponent(path.basename(macFile))}` : '';
+
+            if (!macUrl) {
+              const response = await fetch(`${baseUrl}/latest.json`);
+              if (response.ok) {
+                const previous = await response.json();
+                if (typeof previous.macArm64?.url === 'string') macUrl = previous.macArm64.url;
+              }
+            }
+
+            const latest = {
+              version,
+              tag,
+              windows: { url: `${baseUrl}/${tag}/${encodeURIComponent(path.basename(winFile))}` },
+              ...(macUrl ? { macArm64: { url: macUrl } } : {}),
+            };
+            fs.writeFileSync('latest.json', `${JSON.stringify(latest, null, 2)}\n`);
+            console.log(JSON.stringify(latest, null, 2));
+          }
+
+          main().catch((error) => {
+            console.error(error);
+            process.exit(1);
+          });
+          EOF
 
       - name: Generate electron-updater metadata for R2
         shell: bash
@@ -296,8 +340,8 @@ jobs:
           const tag = process.env.TAG;
           const baseUrl = new URL(`releases/${encodeURIComponent(tag)}/`, `${process.env.DOWNLOAD_BASE}/`);
           const targets = [
-            { input: 'artifacts/veto-win/latest.yml', output: 'latest.yml' },
-            { input: 'artifacts/veto-mac/latest-mac.yml', output: 'latest-mac.yml' },
+            { input: 'artifacts/veto-win/latest.yml', output: 'latest.yml', required: true },
+            { input: 'artifacts/veto-mac/latest-mac.yml', output: 'latest-mac.yml', required: false },
           ];
 
           function absolutizeUpdateFileUrl(line) {
@@ -313,8 +357,12 @@ jobs:
 
           for (const target of targets) {
             if (!fs.existsSync(target.input)) {
-              console.error(`Missing electron-updater metadata: ${target.input}`);
-              process.exit(1);
+              if (target.required) {
+                console.error(`Missing electron-updater metadata: ${target.input}`);
+                process.exit(1);
+              }
+              console.log(`Skipping missing electron-updater metadata: ${target.input}`);
+              continue;
             }
 
             const metadata = fs
@@ -342,6 +390,11 @@ jobs:
           set -e
 
           for file in latest.yml latest-mac.yml; do
+            if [[ ! -f "$file" ]]; then
+              echo "Skipping missing manifest: $file"
+              continue
+            fi
+
             # Keep the old feed available for clients installed before the migration.
             # Both manifests point to binaries under veto/releases/.
             for prefix in veto/releases releases; do
